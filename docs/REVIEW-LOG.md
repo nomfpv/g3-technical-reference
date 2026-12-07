@@ -1,0 +1,10 @@
+# Review log: independent pass, 2026-12-06
+
+| doc | verdict | claims checked | claims wrong | the single most important correction |
+|---|---|---|---|---|
+| `FEATURE-CAMERA-PIP.md` | PASS-WITH-CORRECTIONS | 34 | 6 | `hook_overlay` returns before the real `push_frame` while `g_inject_active` is set (`e00`-`e28`). The shipped path **replaces** the flight view and does not draw over it, so steps 5-7 and the §5 read-composite-write loop do not run over a live view. The fb_shared counter is at file offset 0, not +0x4c |
+| `FEATURE-FONT-ENGINE.md` | FAIL | 36 | 9 | `nt_canvas` pixels are `0xRRGGBBAA` words (`atlas.h:23`), which sit in little-endian memory as **A,B,G,R**. NC01 output needs a per-pixel byte reverse, so "Yes, to the NC01 file, exactly" is wrong. The `sigurg_handler` row also has the data direction reversed (it reads `fb_write.bin` into the display) |
+| `FEATURE-VIDEO-PATH.md` | PASS-WITH-CORRECTIONS | 52 | 7 | 0xdb0 is the hook's detour, not "the vendor's own" `push_frame`, and it suppresses the vendor call during injection. The rest: inventory is 21 entries / 7 `.so` / 7 JSON; `stbi_load_from_memory` is 0x406c80; `protocol.rs:56`→`:49`; `related-projects.md:24`→`:16`; `fragment.rs:39`→`:29` |
+| `FEATURE-MOBILE-BITRATE.md` | PASS-WITH-CORRECTIONS | 28 | 3 | It never cites the vendor's definition: announcements `:21` "Mobile Bitrate is a separate configuration for classic USB streaming that lets you go up to 30 Mbps". The target is the goggles' USB stream output, not the aircraft link. `CONTRACT.md` has 13 numbered commands, not 12 |
+| `PLUGIN-MODULE-MAP.md` | PASS-WITH-CORRECTIONS | 58 | 5 | "`natartos_loader.so` is the only `LD_PRELOAD` entry" is contradicted by its own cite. `inject.sh:26` appends every enabled mod |
+| `STARTUP-MAP.md` | PASS-WITH-CORRECTIONS | 64 | 2 | Missing: `overlay_cleanup`'s fallback runs `touch natartos_restart; (sleep 1; kill $(pidof dji_glasses))` (`.rodata` 0x3370, call 0x1934). It was written for the upstream respawn loop, so under `inject-once.sh` it leaves the display down. Wrong cites: `README.md:68-69`→`:127-138`; post-uninstall `start` fails at `device.rs:131`/`:134`, not `confined` `:132` |

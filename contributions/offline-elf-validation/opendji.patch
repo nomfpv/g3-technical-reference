@@ -1,0 +1,418 @@
+diff --git a/mods/Makefile b/mods/Makefile
+index f0c9e2b..99a6d61 100644
+--- a/mods/Makefile
++++ b/mods/Makefile
+@@ -65,6 +65,7 @@ check-host:
+ 	@echo "host syntax OK"
+ 
+ test-host: test-health test-menu test-analog test-sdr-view test-input test-display-hook
++	python3 -m unittest discover -s host -p test_elf_validate.py -v
+ 
+ # Standalone host test for the menu-inject mod (fake EW data source).
+ test-menu:
+diff --git a/mods/host/ELF-VALIDATION.md b/mods/host/ELF-VALIDATION.md
+new file mode 100644
+index 0000000..fc5273e
+--- /dev/null
++++ b/mods/host/ELF-VALIDATION.md
+@@ -0,0 +1,40 @@
++# Offline library validation
++
++`elf_validate.py` validates local files before `install_mods.py` sends any ADB command.
++It performs no device I/O, network access, subprocess execution or library loading.
++Python's standard library is sufficient.
++
++The previous `e_machine`-only test accepted AArch64 executables and malformed files
++with an architecture value at byte 18. The installer now requires:
++
++- ELF64, little-endian, version 1, AArch64, `ET_DYN`;
++- bounded, complete header/segment/section tables;
++- no `PT_INTERP` or `DF_1_PIE` executable metadata;
++- for mods, a defined global/weak, default/protected `STT_FUNC` export named
++  `odji_mod_entry` in the dynamic symbol table;
++- a 64 MiB host input bound before parsing.
++
++`libodji_loader.so` is validated without a module entry requirement because its
++initialization uses a constructor. Its ELF shape and executable checks still apply.
++The existing dry-run, root check, ownership flag and device write paths are unchanged.
++
++Run the rejection matrix and pre-ADB installer tests from the repository root:
++
++```sh
++python3 -m unittest discover -s mods/host -p test_elf_validate.py -v
++```
++
++Synthetic fixtures are assembled in memory and never executed. The tests cover
++truncation, table bounds, wrong architecture/class/endianness, executables, hidden/
++local/object/undefined entries, ordinary `.symtab` impostors, malformed strings,
++the constructor-loader exception, and refusal before ADB even with write flags.
++
++## Limits
++
++This is structural validation, not a sandbox or an authenticity check. It cannot
++prove a module's safety, ABI/API version, imported-library availability, firmware
++compatibility, SELinux permissions, or behavior after `dlopen`.
++Entry lookup deliberately requires ordinary section metadata; extended numbering
++and sectionless modules are refused rather than guessed at. Ordinary NDK strip
++output retains `.dynsym`; custom section-removal pipelines need separate support.
++No device-facing operation was performed to develop or test this change.
+diff --git a/mods/host/elf_validate.py b/mods/host/elf_validate.py
+new file mode 100644
+index 0000000..40e8722
+--- /dev/null
++++ b/mods/host/elf_validate.py
+@@ -0,0 +1,121 @@
++#!/usr/bin/env python3
++"""Bounded offline ELF checks for the loader and odji_mod_entry modules.
++
++Original MIT code. No device I/O, external packages, or binary execution.
++Structural acceptance does not prove ABI, firmware or SELinux compatibility.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from pathlib import Path
++import struct
++
++# Host resource bound, not a hardware limit. Inspect actual build sizes with
++# `stat -c%s mods/build/*.so` before changing the bound.
++MAX_LIBRARY_BYTES = 64 * 1024 * 1024
++ENTRY_SYMBOL = b"odji_mod_entry"
++
++
++class ElfValidationError(ValueError):
++    """The input cannot be accepted as a loadable OpenDJI library."""
++
++
++@dataclass(frozen=True)
++class ElfReport:
++    machine: int
++    entry_found: bool
++
++
++def _range(data: bytes, offset: int, length: int, label: str) -> bytes:
++    if offset < 0 or length < 0 or offset > len(data) or length > len(data) - offset:
++        raise ElfValidationError(f"{label} extends beyond the file")
++    return data[offset:offset + length]
++
++
++def validate_bytes(data: bytes, *, require_entry: bool = True) -> ElfReport:
++    """Require ELF64/LE AArch64 ET_DYN, no interpreter/PIE, and a mod entry.
++
++    Entry lookup uses .dynsym section metadata; sectionless/extended-numbering
++    images are deliberately refused when entry verification is needed. A loader
++    is checked with require_entry=False because it uses a constructor instead.
++    """
++    if len(data) > MAX_LIBRARY_BYTES:
++        raise ElfValidationError("library exceeds the host size bound")
++    header = _range(data, 0, 64, "ELF header")
++    ident = header[:16]
++    if ident[:4] != b"\x7fELF":
++        raise ElfValidationError("not an ELF file")
++    if ident[4:7] != b"\x02\x01\x01":
++        raise ElfValidationError("requires ELF64, little-endian, ELF version 1")
++    (_, kind, machine, version, _, phoff, shoff, _, ehsize,
++     phentsize, phnum, shentsize, shnum, _) = struct.unpack("<16sHHIQQQIHHHHHH", header)
++    if kind != 3 or machine != 183 or version != 1 or ehsize != 64:
++        raise ElfValidationError("requires an AArch64 ET_DYN shared library")
++    if phnum == 0xffff or (shoff != 0 and shnum == 0):
++        raise ElfValidationError("extended ELF table numbering is unsupported")
++    if phnum:
++        if phentsize != 56 or phoff < 64:
++            raise ElfValidationError("invalid program-header table")
++        _range(data, phoff, phnum * phentsize, "program-header table")
++    for index in range(phnum):
++        fields = struct.unpack_from("<IIQQQQQQ", data, phoff + index * phentsize)
++        ptype, _, offset, _, _, filesz, memsz, _ = fields
++        if ptype == 3:
++            raise ElfValidationError("PT_INTERP executable is not a plugin library")
++        payload = _range(data, offset, filesz, "program segment")
++        if ptype == 1 and filesz > memsz:
++            raise ElfValidationError("load segment file size exceeds memory size")
++        if ptype == 2:
++            if filesz % 16:
++                raise ElfValidationError("truncated dynamic table")
++            for position in range(0, filesz, 16):
++                tag, value = struct.unpack_from("<qQ", payload, position)
++                if tag == 0:
++                    break
++                if tag == 0x6ffffffb and value & 0x08000000:
++                    raise ElfValidationError("DF_1_PIE executable is not a plugin library")
++
++    sections = []
++    if shnum:
++        if shentsize != 64 or shoff < 64:
++            raise ElfValidationError("invalid section-header table")
++        _range(data, shoff, shnum * shentsize, "section-header table")
++        for index in range(shnum):
++            section = struct.unpack_from("<IIQQQQIIQQ", data, shoff + index * shentsize)
++            if section[1] not in (0, 8):  # NULL and NOBITS have no file payload.
++                _range(data, section[4], section[5], "section payload")
++            sections.append(section)
++    elif require_entry:
++        raise ElfValidationError("dynamic entry cannot be verified without section headers")
++
++    found = False
++    for section in sections:
++        if section[1] != 11:  # SHT_DYNSYM, never an ordinary .symtab.
++            continue
++        offset, size, link, entsize = section[4], section[5], section[6], section[9]
++        if entsize != 24 or size % entsize or link >= len(sections):
++            raise ElfValidationError("invalid dynamic symbol table")
++        strings_section = sections[link]
++        if strings_section[1] != 3:
++            raise ElfValidationError("dynamic symbols must link to a string table")
++        strings = _range(data, strings_section[4], strings_section[5], "dynamic strings")
++        for position in range(offset, offset + size, entsize):
++            name, info, other, index, _, _ = struct.unpack_from("<IBBHQQ", data, position)
++            if name >= len(strings):
++                raise ElfValidationError("symbol name is outside its string table")
++            end = strings.find(b"\0", name)
++            if end < 0:
++                raise ElfValidationError("unterminated dynamic symbol name")
++            if (strings[name:end] == ENTRY_SYMBOL and info >> 4 in (1, 2)
++                    and info & 15 == 2 and other & 3 in (0, 3)
++                    and 0 < index < len(sections)):
++                found = True
++    if require_entry and not found:
++        raise ElfValidationError("missing defined, exported odji_mod_entry function in .dynsym")
++    return ElfReport(machine=machine, entry_found=found)
++
++
++def validate_library(path: str | Path, *, require_entry: bool = True) -> ElfReport:
++    with Path(path).open("rb") as stream:
++        data = stream.read(MAX_LIBRARY_BYTES + 1)
++    return validate_bytes(data, require_entry=require_entry)
+diff --git a/mods/host/install_mods.py b/mods/host/install_mods.py
+index 6cd90ce..b49567e 100644
+--- a/mods/host/install_mods.py
++++ b/mods/host/install_mods.py
+@@ -12,8 +12,9 @@ SAFETY:
+     Never /system, never partitions/OTP.
+   - Own hardware only: --i-own-this-device is required and recorded in the
+     on-device marker file.
+-  - Refuses to push x86-64 builds (host test references) — the device is
+-    aarch64; build with `make docker` in mods/.
++  - Validates ELF64/AArch64 shared libraries offline before any adb command.
++    Rejects executables and malformed files; mods must export odji_mod_entry.
++    Build device libraries with `make docker` in mods/.
+ 
+ Injection mechanics (see findings/mods-and-ui/mod-framework-and-bionic.md):
+   - LD_PRELOAD list = libodji_loader.so + every mod whose mod.json has
+@@ -35,10 +36,11 @@ Usage:
+ """
+ import argparse
+ import os
+-import struct
+ import subprocess
+ import sys
+ 
++from elf_validate import ElfValidationError, validate_library
++
+ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ BUILD = os.path.join(REPO, "mods", "build")
+ # Defaults: flat files in /vendor root (see SECURITY.md). dji_services can
+@@ -70,10 +72,6 @@ file kill switch ({state}/DISABLED). Power-cycling the goggles always recovers
+ if nothing else does. Use only on hardware you own. You accept all risk.
+ """.format(state=DEV_STATE)
+ 
+-EM_AARCH64 = 183
+-EM_X86_64 = 62
+-
+-
+ def adb_cmd(serial):
+     return ["adb"] + (["-s", serial] if serial else [])
+ 
+@@ -86,14 +84,6 @@ def adb(*args, serial=None, check=True):
+     return r
+ 
+ 
+-def elf_machine(path):
+-    with open(path, "rb") as f:
+-        hdr = f.read(20)
+-    if hdr[:4] != b"\x7fELF":
+-        return None
+-    return struct.unpack("<H", hdr[18:20])[0]
+-
+-
+ def plan(build_dir):
+     """(local src, device dst, note) items for the push + the LD_PRELOAD list.
+ 
+@@ -127,15 +117,14 @@ def plan(build_dir):
+ 
+ 
+ def check_arch(items):
+-    for src, _, _ in items:
++    for src, _, note in items:
+         if not src.endswith(".so"):
+             continue
+-        m = elf_machine(src)
+-        if m == EM_X86_64:
+-            raise SystemExit(f"refusing: {src} is x86-64 (host test build). "
+-                             "Device is aarch64 — build with `make docker` in mods/.")
+-        if m != EM_AARCH64:
+-            raise SystemExit(f"refusing: {src} is not an aarch64 ELF (e_machine={m})")
++        try:
++            validate_library(src, require_entry=note != "loader")
++        except (OSError, ElfValidationError) as error:
++            raise SystemExit(f"refusing: {src}: {error}. "
++                             "Build device libraries with `make docker` in mods/.") from error
+ 
+ 
+ def probe(serial):
+diff --git a/mods/host/test_elf_validate.py b/mods/host/test_elf_validate.py
+new file mode 100644
+index 0000000..2365382
+--- /dev/null
++++ b/mods/host/test_elf_validate.py
+@@ -0,0 +1,150 @@
++#!/usr/bin/env python3
++"""Offline rejection matrix and installer pre-I/O regression tests (MIT)."""
++import contextlib
++import io
++from pathlib import Path
++import struct
++import tempfile
++import unittest
++from unittest.mock import patch
++
++import elf_validate
++from elf_validate import ElfValidationError, validate_bytes, validate_library
++import install_mods
++
++
++def image():
++    """Independent ELF64 schema fixture; intentionally never executed.
++
++    Fixed offsets: ELF header 0, PH 64, dynamic 128, strings 160,
++    dynsym 192, RET instruction 240, four section headers 256.
++    """
++    data = bytearray(512)
++    ident = b"\x7fELF\x02\x01\x01" + bytes(9)
++    struct.pack_into("<16sHHIQQQIHHHHHH", data, 0, ident, 3, 183, 1,
++                     0, 64, 256, 0, 64, 56, 1, 64, 4, 0)
++    struct.pack_into("<IIQQQQQQ", data, 64, 2, 4, 128, 0, 0, 32, 32, 8)
++    struct.pack_into("<qQqQ", data, 128, 0x6ffffffb, 0, 0, 0)
++    strings = b"\0odji_mod_entry\0other\0"
++    data[160:160 + len(strings)] = strings
++    struct.pack_into("<IBBHQQ", data, 216, 1, 0x12, 0, 3, 0x1000, 4)
++    data[240:244] = bytes.fromhex("c0035fd6")
++    struct.pack_into("<IIQQQQIIQQ", data, 320, 0, 3, 2, 0, 160, len(strings), 0, 0, 1, 0)
++    struct.pack_into("<IIQQQQIIQQ", data, 384, 0, 11, 2, 0, 192, 48, 1, 1, 8, 24)
++    struct.pack_into("<IIQQQQIIQQ", data, 448, 0, 1, 6, 0x1000, 240, 4, 0, 0, 4, 0)
++    return data
++
++
++def changed(offset, fmt, value):
++    data = image()
++    struct.pack_into(fmt, data, offset, value)
++    return data
++
++
++class ValidationTests(unittest.TestCase):
++    def test_valid_exported_function_and_file_api(self):
++        self.assertTrue(validate_bytes(image()).entry_found)
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "mod.so"
++            path.write_bytes(image())
++            self.assertEqual(validate_library(path).machine, 183)
++
++    def test_header_rejections(self):
++        for offset, fmt, value in [(0, "B", 0), (4, "B", 1), (5, "B", 2),
++                                   (6, "B", 0), (16, "H", 2), (18, "H", 62),
++                                   (20, "I", 0), (52, "H", 63)]:
++            with self.subTest(offset=offset), self.assertRaises(ElfValidationError):
++                validate_bytes(changed(offset, "<" + fmt, value))
++
++    def test_every_truncated_header_is_refused(self):
++        for length in range(64):
++            with self.subTest(length=length), self.assertRaises(ElfValidationError):
++                validate_bytes(image()[:length])
++
++    def test_program_and_section_table_bounds(self):
++        cases = [(32, "Q", 2**64 - 1), (40, "Q", 2**64 - 1),
++                 (54, "H", 55), (56, "H", 0xffff), (58, "H", 63),
++                 (60, "H", 0), (72, "Q", 500), (416, "Q", 513)]
++        for offset, fmt, value in cases:
++            with self.subTest(offset=offset), self.assertRaises(ElfValidationError):
++                validate_bytes(changed(offset, "<" + fmt, value))
++
++    def test_interpreter_and_pie_are_refused_even_for_loader(self):
++        for data in [changed(64, "<I", 3), changed(136, "<Q", 0x08000000)]:
++            with self.subTest(), self.assertRaises(ElfValidationError):
++                validate_bytes(data, require_entry=False)
++
++    def test_truncated_dynamic_table(self):
++        with self.assertRaisesRegex(ElfValidationError, "dynamic"):
++            validate_bytes(changed(96, "<Q", 31))
++
++    def test_hidden_local_object_undefined_entries_are_refused(self):
++        for offset, fmt, value in [(220, "B", 0x02), (220, "B", 0x11),
++                                   (221, "B", 1), (221, "B", 2),
++                                   (222, "H", 0), (222, "H", 99)]:
++            with self.subTest(offset=offset, value=value), self.assertRaisesRegex(
++                    ElfValidationError, "odji_mod_entry"):
++                validate_bytes(changed(offset, "<" + fmt, value))
++
++    def test_weak_and_protected_function_exports_are_accepted(self):
++        self.assertTrue(validate_bytes(changed(220, "<B", 0x22)).entry_found)
++        self.assertTrue(validate_bytes(changed(221, "<B", 3)).entry_found)
++
++    def test_normal_symtab_does_not_count_as_dynamic_export(self):
++        with self.assertRaisesRegex(ElfValidationError, "odji_mod_entry"):
++            validate_bytes(changed(388, "<I", 2))
++
++    def test_malformed_symbol_metadata_is_refused(self):
++        for offset, fmt, value in [(440, "Q", 0), (440, "Q", 23),
++                                   (424, "I", 99), (324, "I", 1),
++                                   (216, "I", 999)]:
++            with self.subTest(offset=offset), self.assertRaises(ElfValidationError):
++                validate_bytes(changed(offset, "<" + fmt, value))
++
++    def test_unterminated_dynamic_string_is_refused(self):
++        data = image()
++        data[160:182] = b"x" * 22
++        with self.assertRaisesRegex(ElfValidationError, "unterminated"):
++            validate_bytes(data)
++
++    def test_sectionless_loader_is_allowed_but_unverifiable_mod_is_refused(self):
++        data = image()
++        struct.pack_into("<Q", data, 40, 0)
++        struct.pack_into("<H", data, 60, 0)
++        self.assertFalse(validate_bytes(data, require_entry=False).entry_found)
++        with self.assertRaisesRegex(ElfValidationError, "section headers"):
++            validate_bytes(data)
++
++    def test_host_file_size_bound(self):
++        with patch.object(elf_validate, "MAX_LIBRARY_BYTES", 511):
++            with self.assertRaisesRegex(ElfValidationError, "size bound"):
++                validate_bytes(image())
++            with tempfile.TemporaryDirectory() as directory:
++                path = Path(directory) / "oversize.so"
++                path.write_bytes(image())
++                with self.assertRaisesRegex(ElfValidationError, "size bound"):
++                    validate_library(path)
++
++
++class InstallerTests(unittest.TestCase):
++    def test_constructor_loader_does_not_need_mod_entry(self):
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "loader.so"
++            path.write_bytes(changed(222, "<H", 0))
++            install_mods.check_arch([(str(path), "/vendor/libodji_loader.so", "loader")])
++            with self.assertRaises(SystemExit):
++                install_mods.check_arch([(str(path), "/vendor/mod_example.so", "example")])
++
++    def test_invalid_module_is_refused_before_any_adb_call_even_with_write_flags(self):
++        with tempfile.TemporaryDirectory() as directory:
++            (Path(directory) / "libodji_loader.so").write_bytes(image())
++            (Path(directory) / "mod_analog_menu.so").write_bytes(changed(64, "<I", 3))
++            args = ["install_mods.py", "--build-dir", directory, "--yes", "--i-own-this-device"]
++            with patch("sys.argv", args), patch.object(install_mods, "adb") as device:
++                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
++                    install_mods.main()
++                device.assert_not_called()
++
++
++if __name__ == "__main__":
++    unittest.main()

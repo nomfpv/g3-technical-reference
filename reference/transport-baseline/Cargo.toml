@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "crates/g3-usb",
+    "crates/g3-duml",
+    "crates/g3-dcs",
+    "crates/g3-cli",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false

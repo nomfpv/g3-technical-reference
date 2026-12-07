@@ -1,0 +1,31 @@
+[package]
+name = "goggles-ui"
+version = "0.1.0"
+edition = "2021"
+description = "g3workbench Windows desktop app for DJI Goggles 3"
+publish = false
+
+[dependencies]
+# Native window + GPU renderer (glow). No web feature, no default egui fonts: we bundle our own.
+eframe = { version = "=0.32.3", default-features = false, features = ["glow", "accesskit"] }
+egui = "=0.32.3"
+egui_extras = { version = "=0.32.3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[target.'cfg(windows)'.dependencies]
+# Job object only (BRIEF §10.4): the backend cannot outlive the UI.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

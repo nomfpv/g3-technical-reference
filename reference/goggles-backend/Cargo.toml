@@ -1,0 +1,23 @@
+[package]
+name = "gogglesctl-backend"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "gogglesctl-backend"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "io-std", "io-util", "macros", "time", "sync"] }
+object = { version = "0.38", default-features = false, features = ["read", "elf", "std"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+strip = true
+lto = "thin"

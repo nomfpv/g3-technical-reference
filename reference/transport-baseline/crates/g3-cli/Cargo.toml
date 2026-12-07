@@ -1,0 +1,15 @@
+[package]
+name = "g3-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "g3ctl: push, pull, exec, doctor and devices against a rooted Goggles 3"
+
+[[bin]]
+name = "g3ctl"
+path = "src/main.rs"
+
+[dependencies]
+g3-usb = { path = "../g3-usb" }
+g3-duml = { path = "../g3-duml" }
+g3-dcs = { path = "../g3-dcs" }

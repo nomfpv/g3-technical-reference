@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "natartos_version": "v0.1.0",
+  "device": "E3T zv902",
+  "loader": {
+    "file": "natartos_loader.so",
+    "device_path": "/vendor/natartos/natartos_loader.so",
+    "mode": "0644",
+    "sha256": "41aa8197741560612efa0483e24b15851bd07d502abb0287ddde0056fa85214e"
+  },
+  "files": [
+    {
+      "file": "inject.sh",
+      "device_path": "/vendor/natartos/inject.sh",
+      "mode": "0755",
+      "sha256": "ce62497a7217afc8f459da0a865d6d3e1ecd86593f4147c477babae6eb44c5e8"
+    },
+    {
+      "file": "natartos_icon_doom.rgba",
+      "device_path": "/vendor/natartos/icons/natartos_icon_doom.rgba",
+      "mode": "0644",
+      "sha256": "d1a7a1dd0a0f3dba1d4c265ee04a25298fbae4039e1c8ecc2c5c31be16b63f85"
+    },
+    {
+      "file": "natartos_icon_stream.rgba",
+      "device_path": "/vendor/natartos/icons/natartos_icon_stream.rgba",
+      "mode": "0644",
+      "sha256": "9b85c70ecc1fde923ce6a3f9c8d0c89f9c30d08234b9a2013389e524ebd1aff6"
+    },
+    {
+      "file": "fb_receiver",
+      "device_path": "/vendor/natartos/apps/stream/fb_receiver",
+      "mode": "0755",
+      "sha256": "4f2489ea7a60e4b9ae2a8b4a0921a5fad1e34a6351f19e8eafbf5c564b2df765"
+    },
+    {
+      "file": "doom_goggles",
+      "device_path": "/vendor/natartos/apps/doom/doom_goggles",
+      "mode": "0755",
+      "sha256": "0a175d2af602dc42ed9545bc8595ff49d8b95155832d504856be4f17dadd7556"
+    }
+  ],
+  "mods": [
+    {
+      "id": "background",
+      "name": "Custom Background",
+      "description": "Place custom jpg at /vendor/custom/extern_bitmap/background_disconnect.jpg",
+      "file": "hook_bitmap.so",
+      "device_path": "/vendor/natartos/mods/hook_bitmap.so",
+      "mode": "0644",
+      "sha256": "d484629bf3620d9bedfe70d3e4bca21f262b699b8ebd7bba219afb14b995ef39",
+      "provides": "background",
+      "default": true
+    },
+    {
+      "id": "doom",
+      "name": "Doom",
+      "description": "Registers Doom in menu. Launches doom_goggles with freedoom1.wad, sets fb_override for overlay injection.",
+      "file": "mod_doom.so",
+      "device_path": "/vendor/natartos/mods/mod_doom.so",
+      "mode": "0644",
+      "sha256": "5541d8d4fbeee3b45e61af23c8b45b6388405a7e46a69536c4cfadc8a94aa2d6",
+      "default": true
+    },
+    {
+      "id": "menu",
+      "name": "Menu Framework",
+      "description": "",
+      "file": "hook_menu.so",
+      "device_path": "/vendor/natartos/mods/hook_menu.so",
+      "mode": "0644",
+      "sha256": "8737b3d04a3c9d985bf1d18ce427a9b777a027ab3955f6a22df9c16a7722abae",
+      "default": true
+    },
+    {
+      "id": "overlay",
+      "name": "Display Overlay",
+      "description": "GOT-patches push_frame for frame injection (Doom/Stream), DMA-buf screencap (SIGWINCH), health signal, ioctl EVIOCGRAB block",
+      "file": "hook_overlay.so",
+      "device_path": "/vendor/natartos/mods/hook_overlay.so",
+      "mode": "0644",
+      "sha256": "85f9af175b509aae89f4eb8cecb324bb229d31a7eb43d9bd56ca60ba5ef422d2",
+      "provides": "screen",
+      "default": true
+    },
+    {
+      "id": "popen",
+      "name": "Script Redirect",
+      "description": "Redirects popen(./bin/debug_script_*) to /data/local/tmp/debug_script_*. Required for Doom and Stream apps.",
+      "file": "hook_popen.so",
+      "device_path": "/vendor/natartos/mods/hook_popen.so",
+      "mode": "0644",
+      "sha256": "ea4faf6ee93ffc19b8467018cef87538afb7b0940fe645315c1824ed03b39199",
+      "default": true
+    },
+    {
+      "id": "stream",
+      "name": "PC Stream",
+      "description": "Registers PC Stream in menu. Launches fb_receiver in FIFO mode with splash screen. Web or ADB client writes JPEG frames to pipe.",
+      "file": "mod_stream.so",
+      "device_path": "/vendor/natartos/mods/mod_stream.so",
+      "mode": "0644",
+      "sha256": "96d2fe4ad4122c72173ef3e2bd314c7abfbd0d7c3a8076853560a62ef238cbc5",
+      "default": true
+    }
+  ],
+  "gogglesctl_overlay": "one-shot-no-retry"
+}

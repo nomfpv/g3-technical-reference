@@ -1,0 +1,8 @@
+[package]
+name = "g3-duml"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "DUML frame encode/decode with bounded lengths and CRC-8/CRC-16"
+
+[dependencies]

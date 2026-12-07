@@ -1,0 +1,29 @@
+{
+  "kind": "unsigned-development-thin-relay",
+  "files": [
+    {
+      "file": "g3-companion.exe",
+      "sha256": "484c3935c482b5a0b3b33806a3994e7c30bf3906b22feeb056c913057ac89774"
+    },
+    {
+      "file": "libusb0.dll",
+      "sha256": "4f18b5d2c28aa66b648c8683c6d09b52b92cbbee85984bbefad5f38a64bc2a14"
+    },
+    {
+      "file": "licenses/libusb-LGPL.txt",
+      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+    },
+    {
+      "file": "licenses/nlohmann-LICENSE.txt",
+      "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14"
+    },
+    {
+      "file": "README.txt",
+      "sha256": "1d1908579f5ef53c0e30a94db26f50025ca9f70d4509b32e41a1a6bdaac3d8bb"
+    },
+    {
+      "file": "Start g3 Companion.cmd",
+      "sha256": "eb9e6d5b545d3506b81d354eca30f60ce1604cb80b320c901464d1cda232ccca"
+    }
+  ]
+}

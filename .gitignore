@@ -1,0 +1,27 @@
+# Only source and audited public fonts belong in Git.
+**/target/
+**/dist/
+**/out/
+**/build/
+**/__pycache__/
+.vs/
+.vscode/
+*.log
+*.pdb
+*.exe
+*.dll
+*.so
+*.bin
+*.rgba
+reference/goggles-backend/references/natartos-offline/fb_receiver
+reference/goggles-backend/references/natartos-offline/doom_goggles
+reference/goggles-backend/references/natartos-offline/dm_noverity
+*.pcap
+*.pcapng
+*.img
+*.der
+*.zip
+.env
+.env.*
+privacy-audit/
+*.private.*

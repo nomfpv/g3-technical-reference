@@ -1,0 +1,26 @@
+[package]
+name = "g3workbench-device"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+description = "backend-v1 companion for an already-configured DJI Goggles 3 over its supported ADB interface"
+
+# Its own workspace root: built on its own, never as a member of the backend package.
+[workspace]
+
+[[bin]]
+name = "g3workbench-device"
+path = "src/main.rs"
+
+# Resolved from the local cargo cache. `image` is required by device.rs (`snap`).
+[dependencies]
+gogglesctl-backend = { path = "../.." }
+nusb = "0.1"
+adb_client = { version = "3.2", default-features = false }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+strip = true
+lto = "thin"

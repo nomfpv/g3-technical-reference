@@ -1,0 +1,13 @@
+# Modified 2026-12-02: local package metadata; native-only, no dependencies.
+# Original manifest is preserved in Cargo.toml.upstream.
+[package]
+name = "toolya-core"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/grom-labs/toolya"
+authors = ["grom-labs"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("wasm"))'] }

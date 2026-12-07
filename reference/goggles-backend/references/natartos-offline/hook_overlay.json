@@ -1,0 +1,6 @@
+{
+  "id": "overlay",
+  "name": "Display Overlay",
+  "type": "hook",
+  "menu": null
+}

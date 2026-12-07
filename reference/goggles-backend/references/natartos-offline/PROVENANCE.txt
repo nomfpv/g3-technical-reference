@@ -1,0 +1,5 @@
+natartos v0.1.0 from https://github.com/grom-labs/natartos/releases/tag/v0.1.0
+All original binary hashes match the upstream release manifest
+inject.sh is replaced by integrations/toolya/inject-once.sh to remove automatic respawn
+Descriptors are generated from the upstream manifest id/name metadata
+Native loader and plugin binaries are unmodified

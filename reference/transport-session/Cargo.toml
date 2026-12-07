@@ -1,0 +1,16 @@
+[workspace]
+members = [
+    "crates/g3-usb",
+    "crates/g3-duml",
+    "crates/g3-dcs",
+    "crates/g3-cli",
+    "crates/g3-session",
+    "crates/g3-root-toolya",
+    "vendor/toolya-core",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false

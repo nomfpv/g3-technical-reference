@@ -1,0 +1,10 @@
+[package]
+name = "g3-root-toolya"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-or-later"
+description = "Pinned Toolya ADB-enable plan, isolated from the g3 frame codec"
+
+[dependencies]
+toolya-core = { path = "../../vendor/toolya-core" }
